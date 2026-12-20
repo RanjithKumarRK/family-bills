@@ -999,7 +999,7 @@ function renderGate(){
   g.style.display='block';
   var h='<div class="gwrap"><div class="gcard"><div class="gbrand">Family Bills</div>';
   if(SB.screen==='setup'){
-    h+='<h1>Connect your free database</h1><p>Paste the two values from your Supabase project (Settings, then API). You do this once on each phone, or just open the family setup link and it fills these in for you.</p><label>Project URL</label><input id="gu" type="url" value="'+esc((SB.cfg&&SB.cfg.u)||'')+'" placeholder="https://your-project.supabase.co" autocapitalize="off" autocorrect="off"><label>Publishable key / anon public key</label><input id="gk" type="password" value="'+esc((SB.cfg&&SB.cfg.k)||'')+'" placeholder="sb_publishable_... or legacy anon key" autocapitalize="off" autocorrect="off"><div class="meta" style="margin-top:6px">Use the Project URL and the public publishable/anon key from your Supabase project API settings. Never use a service_role or secret key here.</div><div class="gbtns"><button class="add" data-g="savecfg">Save and continue</button></div>';
+    h+='<h1>Connect your free database</h1><p>Paste the two values from your Supabase project (Settings, then API). You do this once on each phone, or just open the family setup link and it fills these in for you.</p><label>Project URL</label><input id="gu" placeholder="https://abcdxyz.supabase.co" autocapitalize="off" autocorrect="off"><label>Anon public key</label><input id="gk" placeholder="eyJhbGciOi..." autocapitalize="off" autocorrect="off"><div class="gbtns"><button class="add" data-g="savecfg">Save and continue</button></div>';
   }else{
     h+='<h1>Sign in to your family bills</h1><p>Use your own email and password. Each person has a separate login, and everyone in your family space sees the same bills.</p><label>Email</label><input id="ge" type="email" autocapitalize="off" autocorrect="off"><label>Password (6 or more characters)</label><input id="gp" type="password"><div class="gbtns"><button class="add" data-g="signin">Sign in</button><button class="add" data-g="signup">Create account</button></div><button class="glink" data-g="resetcfg">Change database connection</button>';
   }
@@ -1014,24 +1014,8 @@ async function boot(){
   if(P.cfg||P.join){try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}}
   SB.cfg=sbCfgLoad();
   if(!SB.cfg){SB.screen='setup';renderGate();return;}
-  try{
-    if(!SB.cfg||typeof SB.cfg.u!=='string'||typeof SB.cfg.k!=='string')throw new Error('The saved database settings are incomplete. Enter the Project URL and public API key again.');
-    var projectUrl=new URL(SB.cfg.u);
-    if(!/^https?:$/.test(projectUrl.protocol)||!projectUrl.hostname||projectUrl.username||projectUrl.password)throw new Error('The Project URL must be a valid https:// URL copied from Supabase.');
-    SB.cfg.u=projectUrl.origin;
-    SB.cfg.k=SB.cfg.k.trim();
-    if(!SB.cfg.k)throw new Error('The public API key is empty. Copy the publishable key or legacy anon key from Supabase.');
-    SB.client=supabase.createClient(SB.cfg.u,SB.cfg.k,{auth:{persistSession:true,autoRefreshToken:true}});
-    localStorage.setItem('sb_cfg',JSON.stringify(SB.cfg));
-  }catch(e){
-    SB.client=null;SB.screen='setup';
-    SB.msg='Supabase setup error: '+((e&&e.message)?e.message:String(e));
-    renderGate();return;
-  }
-  var r;
-  try{r=await SB.client.auth.getSession();}
-  catch(e){SB.screen='setup';SB.msg='Could not contact Supabase: '+((e&&e.message)?e.message:String(e))+'. Check the Project URL, public API key, and network connection.';renderGate();return;}
-  if(r&&r.error){SB.screen='setup';SB.msg='Supabase connection error: '+r.error.message;renderGate();return;}
+  try{SB.client=supabase.createClient(SB.cfg.u,SB.cfg.k,{auth:{persistSession:true,autoRefreshToken:true}});}catch(e){SB.screen='setup';SB.msg='Those database details did not work. Please check them.';renderGate();return;}
+  var r=await SB.client.auth.getSession();
   SB.user=(r&&r.data&&r.data.session)?r.data.session.user:null;
   if(!SB.user){SB.screen='auth';renderGate();return;}
   await afterLogin();
@@ -1110,7 +1094,7 @@ async function createSpace(){
   sKeys().forEach(function(k){f['k_'+k]=JSON.stringify(S[k]);});
   var a=await SB.client.from('spaces').insert({id:sid,data:f,created_by:SB.user.id});
   if(a.error)return 'Could not create the family space: '+a.error.message;
-  var b=await SB.client.from('members').insert({space_id:sid,user_id:SB.user.id,role:'owner',status:'approved'});
+  var b=await SB.client.from('members').insert({space_id:sid,user_id:SB.user.id});
   if(b.error)return 'Could not add you to the family space: '+b.error.message;
   S.space=sid;startSync(sid);
   sKeys().forEach(function(k){sync.last[k]=JSON.stringify(S[k]);});
@@ -1686,7 +1670,7 @@ document.querySelector('.wrap').addEventListener('click',function(e){
 });
 document.getElementById('gate').addEventListener('click',function(e){
   var t=e.target.closest('[data-g]');if(!t)return;var a=t.getAttribute('data-g');
-  if(a==='savecfg'){var u=gv('gu').trim().replace(/\/+$/,''),k=gv('gk').trim(),parsed;try{parsed=new URL(u);}catch(x){SB.msg='Enter the complete Project URL copied from Supabase, for example https://your-project.supabase.co.';renderGate();return;}if(!/^https?:$/.test(parsed.protocol)||!parsed.hostname||parsed.username||parsed.password||!k){SB.msg='Check that the Project URL is valid and that the public publishable/anon API key is not empty.';renderGate();return;}if(/service_role|secret/i.test(k)){SB.msg='Do not use a service_role or secret key in a browser app. Use the public publishable key or legacy anon key.';renderGate();return;}localStorage.setItem('sb_cfg',JSON.stringify({u:parsed.origin,k:k}));SB.cfg={u:parsed.origin,k:k};SB.msg='';boot();}
+  if(a==='savecfg'){var u=gv('gu').trim().replace(/\/+$/,''),k=gv('gk').trim();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(u)||k.length<20){SB.msg='Check the Project URL (it ends with .supabase.co) and the anon public key.';renderGate();return;}localStorage.setItem('sb_cfg',JSON.stringify({u:u,k:k}));SB.msg='';boot();}
   else if(a==='signin'||a==='signup'){gAuth(a,gv('ge').trim(),gv('gp'));}
   else if(a==='resetcfg'){localStorage.removeItem('sb_cfg');SB.msg='';boot();}
 });
