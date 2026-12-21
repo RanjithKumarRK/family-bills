@@ -96,10 +96,12 @@ td.r,th.r{text-align:right;white-space:nowrap}
 .kr.kp .kdt{text-decoration:line-through;color:var(--mut)}
 .gear{position:absolute;right:14px;top:14px;z-index:2;width:40px;height:40px;border-radius:50%;border:none;background:rgba(255,255,255,.22);color:#fff;font-size:21px;cursor:pointer}
 .kmsg{font-size:12.5px;color:var(--ok);margin-top:10px;font-weight:700}
+#settingsbox{margin-bottom:6px}
+.hasbar .wrap{padding-top:54px}
 #robar{position:fixed;top:0;left:0;right:0;z-index:90;background:#f59e0b;color:#1b2142;font-weight:700;font-size:13px;padding:8px 12px;padding-top:calc(8px + env(safe-area-inset-top,0px));display:none;text-align:center}
 #robar button{margin-left:10px;border:none;border-radius:99px;padding:5px 12px;font:inherit;font-weight:800;background:#1b2142;color:#fff;cursor:pointer}
 .ro .wrap{pointer-events:none;padding-top:54px}
-.ro .rosettings,.ro .rosettings *,.ro .gear{pointer-events:auto}
+.ro .rosettings,.ro .rosettings *,.ro .gear,.ro #flt,.ro #flt *,.ro [data-kd="toggle"],.ro select[data-ccv],.ro #hsel{pointer-events:auto}
 #gate{position:fixed;inset:0;z-index:100;background:var(--bg);overflow:auto;display:none}
 .gwrap{max-width:460px;margin:0 auto;padding:30px 18px 60px}
 .gcard{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:22px 18px;box-shadow:var(--sh)}
@@ -116,6 +118,7 @@ td.r,th.r{text-align:right;white-space:nowrap}
 <body>
 <div class="wrap">
   <header class="hero"><button class="gear" id="gear" aria-label="Settings">⚙</button><div class="hello" id="date"></div><h1 id="title">My Bills</h1><div class="sub" id="sync">Saved on this phone only</div><div class="sum"><div id="prog"></div><div class="sub" id="left"></div><div class="bar"><i id="fill"></i></div></div></header>
+  <div id="settingsbox"></div>
   <div class="mchips" id="flt" style="margin:0 2px 6px"></div>
   <div id="list"></div>
   <button class="add" id="add">+ Add a bill</button>
@@ -186,7 +189,7 @@ function carryHtml(it){
   return '<div class="row" data-id="'+it.id+'" data-carry="1"><div class="top"><button class="chk" data-act="tick" aria-label="Mark paid"></button><div class="mid"><div class="nm">'+esc(it.n)+'</div><div class="meta">Unpaid from last month'+(ddFor(it,pk)?' (was due '+ord(ddFor(it,pk))+')':'')+'</div></div><div class="amt">'+(amtFor(it,pk)?inr(amtFor(it,pk)):'')+'</div></div></div>';
 }
 function render(){
-  roUi();
+  roUi();setBox();
   syncCardRows();
   var th=S.theme;if(th==='light'||th==='dark')document.documentElement.setAttribute('data-theme',th);else document.documentElement.removeAttribute('data-theme');
   applyMonth();
@@ -1034,10 +1037,10 @@ async function afterLogin(){
 async function gAuth(mode,email,pw){
   if(!email||pw.length<6){SB.msg='Enter your email and a password of at least 6 characters.';renderGate();return;}
   SB.msg=mode==='signup'?'Creating your account...':'Signing in...';renderGate();
-  var r=mode==='signup'?await SB.client.auth.signUp({email:email,password:pw}):await SB.client.auth.signInWithPassword({email:email,password:pw});
+  var r=mode==='signup'?await SB.client.auth.signUp({email:email,password:pw,options:{emailRedirectTo:location.href.split('#')[0]}}):await SB.client.auth.signInWithPassword({email:email,password:pw});
   if(r.error){SB.msg=r.error.message;renderGate();return;}
   var ses=r.data&&r.data.session;
-  if(!ses){SB.msg='Account created. Open the confirmation link sent to your email, then come back and sign in.';renderGate();return;}
+  if(!ses){SB.msg='Account created. Open the confirmation link in your email. If it opens a blank page or says localhost, that is fine: just come back here and sign in with the same email and password.';renderGate();return;}
   SB.user=ses.user;await afterLogin();
 }
 async function gSignOut(){stopSync();try{await SB.client.auth.signOut();}catch(e){}try{localStorage.removeItem(KEY);}catch(e){}location.reload();}
@@ -1164,7 +1167,7 @@ function impHtml(){
 var RO=false;
 function save(){
   if(RO)return;
-  try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
+  if(typeof SB==='undefined'||!SB||!SB.viewing){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
   if(typeof sync!=='undefined'&&sync&&sync.on){sMark();clearTimeout(sync.t);sync.t=setTimeout(sPush,400);}
 }
 function roUi(){
@@ -1298,8 +1301,8 @@ function shareHtml(){
   }
   h+='<div class="form"><div class="full"><label>Ask to join someone else\u2019s bills</label><input id="shcode" placeholder="Paste their invite link or family code"></div></div><button class="ed" data-ad="ask2">Ask to join</button> <button class="ed" data-ad="refresh">Check again</button>';
   if(SB.admin){
-    h+='<div class="nm" style="margin-top:18px">Admin: all users</div><div class="meta">Only you can see this. You can look at any user\u2019s bills in read-only mode.</div>';
-    (SB.all||[]).forEach(function(u){h+='<div class="tot"><span>'+esc(u.email||'')+' \u00b7 '+u.people+' with access</span>'+(u.space&&u.id!==(SB.user&&SB.user.id)?'<button class="ed" data-ad="view" data-sid="'+u.space+'" data-email="'+esc(u.email||'')+'">View bills</button>':'')+'</div>';});
+    h+='<div class="nm" style="margin-top:18px">Admin: all users</div><div class="meta">Only you can see this. You can view or edit any user\u2019s bills. Edits are saved to that user\u2019s account.</div>';
+    (SB.all||[]).forEach(function(u){h+='<div class="tot"><span>'+esc(u.email||'')+' \u00b7 '+u.people+' with access</span>'+(u.space&&u.id!==(SB.user&&SB.user.id)?'<span><button class="ed" data-ad="view" data-sid="'+u.space+'" data-email="'+esc(u.email||'')+'">View</button> <button class="ed" data-ad="aedit" data-sid="'+u.space+'" data-email="'+esc(u.email||'')+'">Edit</button></span>':'')+'</div>';});
     if((SB.allReq||[]).length){h+='<div class="meta" style="margin-top:10px"><b>All waiting requests</b></div>';(SB.allReq).forEach(function(r){var a='data-sid="'+r.space_id+'" data-uid="'+r.user_id+'"';h+='<div class="tot"><span>'+esc(r.email)+' wants '+esc(r.ownerEmail||'a space')+'</span></div><div style="margin-bottom:8px"><button class="ed" data-ad="approve" data-role="editor" '+a+'>Approve to edit</button> <button class="ed" data-ad="approve" data-role="viewer" '+a+'>View only</button> <button class="del" data-ad="remove" '+a+'>Decline</button></div>';});}
   }
   if(shMsg)h+='<div class="kmsg">'+esc(shMsg)+'</div>';
@@ -1315,10 +1318,34 @@ async function adAction(a,t){
   else if(a==='approve'){var r=await c.from('members').update({status:'approved',role:t.getAttribute('data-role')}).eq('space_id',sid).eq('user_id',uid);shMsg=r&&r.error?('Could not update: '+r.error.message):'Saved.';}
   else if(a==='remove'){var r2=await c.from('members').delete().eq('space_id',sid).eq('user_id',uid);shMsg=r2&&r2.error?('Could not remove: '+r2.error.message):'Removed.';}
   else if(a==='refresh'){await loadMems();shMsg='Checked.';}
-  else if(a==='view'){await adminView(sid,t.getAttribute('data-email'));return;}
+  else if(a==='view'||a==='aedit'){await adminOpen(sid,t.getAttribute('data-email'),a==='aedit');return;}
   else if(a==='back'){await leaveView();return;}
   else if(a==='share'){var u=inviteLink();if(navigator.share){navigator.share({title:'Family Bills',text:'See my bills on Family Bills (you will need my approval)',url:u}).catch(function(){});}else{shMsg='Copy the invite link above and send it.';}}
   try{await loadMems();await loadLists();}catch(e){}
+  render();
+}
+function setBox(){var b=document.getElementById('settingsbox');if(!b)return;b.innerHTML=showSet?((RO?roSettings():settingsHtml())+'<div class="rosettings"><button class="add" data-st="closeset" style="margin-top:0;margin-bottom:12px">Close settings</button></div>'):'';}
+function roUi(){
+  var bar=!!(RO||SB.viewing);
+  try{if(document.body&&document.body.classList){document.body.classList.toggle('ro',!!RO);document.body.classList.toggle('hasbar',bar);}}catch(e){}
+  var b=document.getElementById('robar');if(!b)return;
+  if(!bar){b.style.display='none';b.innerHTML='';return;}
+  b.style.display='block';
+  b.innerHTML=SB.viewing?((RO?('Viewing '+esc(SB.viewing)+' (read only)'):('Admin: editing '+esc(SB.viewing)+'\u2019s bills. Changes are saved to their account.'))+'<button data-ad="back">Back to my bills</button>'):'View only: you can see these bills but you cannot change them.';
+}
+async function adminOpen(sid,email,editable){
+  if(sync.on){sMark();sPush();}
+  var q=await SB.client.from('spaces').select('data').eq('id',sid).maybeSingle();
+  if(!q||!q.data){shMsg='Could not open that space.';render();return;}
+  stopSync();SB.viewing=email;SB.adminEdit=!!editable;RO=!editable;
+  var d=q.data.data,have=takeRemote(d);
+  if(editable){startSync(sid);Object.keys(have).forEach(function(k){sync.last[k]=d['k_'+k];});}
+  showSet=false;render();window.scrollTo&&window.scrollTo(0,0);
+}
+async function leaveView(){
+  if(sync.on){sMark();sPush();}
+  RO=false;SB.viewing=null;SB.adminEdit=false;
+  var p=pickActive();if(p){var m=await openSpace(p.space_id);if(m)shMsg=m;}
   render();
 }
 var accArm=null;
@@ -1421,7 +1448,7 @@ function renderAll(){
     var st=!vis?'-':(isDone(it)?'Paid':'Pending');
     rows+='<tr><td>'+esc(it.n)+'</td><td class="r">'+(it.a?inr(it.a):'-')+'</td><td class="r">'+(it.d?ord(it.d):'-')+'</td><td>'+when+'</td><td>'+st+'</td></tr>';
   });
-  document.getElementById('all').innerHTML=joinPromptHtml()+(showSet?(RO?roSettings():settingsHtml()):'')+welcomeHtml()+incomeHtml2()+tfHtml()+accHtml3()+ccHtml2()+bucketHtml()+impHtml()+'<h2>All details</h2><div class="row"><div style="overflow-x:auto"><table><tr><th>Bill</th><th class="r">Amount</th><th class="r">Due</th><th>When</th><th>This month</th></tr>'+rows+'</table></div></div>'+
+  document.getElementById('all').innerHTML=joinPromptHtml()+welcomeHtml()+incomeHtml2()+tfHtml()+accHtml3()+ccHtml2()+bucketHtml()+impHtml()+'<h2>All details</h2><div class="row"><div style="overflow-x:auto"><table><tr><th>Bill</th><th class="r">Amount</th><th class="r">Due</th><th>When</th><th>This month</th></tr>'+rows+'</table></div></div>'+
     '<div class="row"><div class="tot"><span>Every-month bills with an amount</span><b>'+inr(every)+'</b></div>'+
     '<div class="tot"><span>Total this month</span><b>'+inr(thisM)+'</b></div>'+
     '<div class="tot"><span>Paid so far</span><b>'+inr(paid)+'</b></div>'+
@@ -1648,7 +1675,8 @@ document.querySelector('.wrap').addEventListener('click',function(e){
     else if(a==='del'){if(catArm===cid){S.cats=S.cats.filter(function(c){return c.id!==cid;});S.items.forEach(function(it){if(it.v===cid)it.v=null;});catArm=null;}else{catArm=cid;}}
   }else{
     var b=t.getAttribute('data-st');
-    if(b==='welcome'){S.fresh=false;}
+    if(b==='closeset'){showSet=false;try{window.scrollTo(0,0);}catch(e){}}
+    else if(b==='welcome'){S.fresh=false;}
     else if(b==='export'){exportData();return;}
     else if(b==='restore'){if(catArm==='rst'&&rst){var keepSp=S.space;S=rst;S.space=keepSp;S.fresh=false;rst=null;catArm=null;setMsg='Your backup was restored.';}else{catArm='rst';}}
   }
